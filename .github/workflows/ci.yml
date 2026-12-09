@@ -38,12 +38,46 @@ jobs:
         with:
           node-version: '22'
 
-      # Azure Functions Core Tools (func) is distributed via npm.
-      # Pin to 4.10.0 for reproducible builds — bump deliberately in PRs.
-      - name: Install azure-functions-core-tools
+      # Azure Functions Core Tools (func) 4.10.0, pinned for reproducible builds — bump deliberately in PRs.
+      # Taken from the GitHub release with its published SHA-256 checked, not `npm install -g`: the npm
+      # package's postinstall script is what downloads the binaries, so it can't run with --ignore-scripts.
+      - name: Install azure-functions-core-tools (Linux / macOS)
+        if: runner.os != 'Windows'
+        shell: bash
         run: |
-          npm install -g azure-functions-core-tools@4.10.0 --unsafe-perm true
-          func --version
+          v=4.10.0
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) p=linux-x64 ;; Linux-ARM64) p=linux-arm64 ;;
+            macOS-ARM64) p=osx-arm64 ;; macOS-X64) p=osx-x64 ;;
+            *) echo "unsupported runner $RUNNER_OS-$RUNNER_ARCH"; exit 1 ;;
+          esac
+          f="Azure.Functions.Cli.$p.$v.zip"
+          base="https://github.com/Azure/azure-functions-core-tools/releases/download/$v"
+          cd "$RUNNER_TEMP"
+          curl --proto '=https' --tlsv1.2 -fsSLO "$base/$f"
+          echo "$(curl --proto '=https' --tlsv1.2 -fsSL "$base/$f.sha2" | tr -d '[:space:]')  $f" | shasum -a 256 -c -
+          unzip -q "$f" -d func
+          chmod +x func/func
+          echo "$RUNNER_TEMP/func" >> "$GITHUB_PATH"
+          func/func --version
+
+      - name: Install azure-functions-core-tools (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $v = '4.10.0'
+          $f = "Azure.Functions.Cli.win-x64.$v.zip"
+          $base = "https://github.com/Azure/azure-functions-core-tools/releases/download/$v"
+          $zip = Join-Path $env:RUNNER_TEMP $f
+          Invoke-WebRequest -Uri "$base/$f" -OutFile $zip
+          Invoke-WebRequest -Uri "$base/$f.sha2" -OutFile "$zip.sha2"
+          $expected = (Get-Content -Raw "$zip.sha2").Trim()
+          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash
+          if ($actual -ne $expected) { throw "SHA-256 mismatch for ${f}: expected $expected, got $actual" }
+          $dir = Join-Path $env:RUNNER_TEMP 'func'
+          Expand-Archive $zip -DestinationPath $dir
+          Add-Content -Path $env:GITHUB_PATH -Value $dir
+          & (Join-Path $dir 'func.exe') --version
 
       - name: Install supported .NET SDKs
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
