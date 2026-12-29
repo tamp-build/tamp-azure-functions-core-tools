@@ -26,9 +26,9 @@ public sealed class FuncFetchAppSettingsSettings : FuncSettingsBase
 
         var args = new List<string> { "azure", "functionapp", "fetch-app-settings", AppName! };
         EmitGlobalArguments(args);
-        if (!string.IsNullOrEmpty(Slot)) { args.Add("--slot"); args.Add(Slot!); }
-        if (!string.IsNullOrEmpty(Subscription)) { args.Add("--subscription"); args.Add(Subscription!); }
-        if (!string.IsNullOrEmpty(ManagementUrl)) { args.Add("--management-url"); args.Add(ManagementUrl!); }
+        FuncOption.Add(args, "--slot", Slot);
+        FuncOption.Add(args, "--subscription", Subscription);
+        FuncOption.Add(args, "--management-url", ManagementUrl);
         if (AccessToken is not null) args.Add("--access-token-stdin");
         return args;
     }

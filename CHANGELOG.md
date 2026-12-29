@@ -4,6 +4,22 @@ All notable changes to **Tamp.AzureFunctionsCoreTools** are documented in this f
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-28 - SetDotnetCliParams reaches func
+
+### Fixed
+
+- **`Func.Publish` with `SetDotnetCliParams("--configuration Release")` published nothing and the target went green** ([#19](https://github.com/tamp-build/tamp-azure-functions-core-tools/issues/19)). func reads any argument that starts with a dash as an option of its own, so `--dotnet-cli-params` was left without a value. func then prints the help text of `publish` and exits with code 0, with no error message. A value that starts with a dash is now sent with a leading space, which is func's own documented way to pass it. `SetAdditionalPackages` had the same defect and has the same fix.
+
+  **If you set either of these to a value that starts with a dash, your earlier deploys did not happen.** Check what is running before you upgrade: the next run will really publish.
+
+### Changed
+
+- **Values that func would answer with its help text now fail when the command is built**, with a message that names the option: a `--slot`, `--subscription`, `--dotnet-version` or `--management-url` that starts with a dash (every `azure functionapp` verb), and a `--dotnet-cli-params` or `--additional-packages` value with a space inside double quotes, such as `-p:Foo="a b"`. func documents no form that carries the last one; set the property in the project file, or build first and publish with `FuncBuildMode.NoBuild`.
+
+### Documentation
+
+- `DotnetCliParams` replaces func's default `--configuration release`, so other arguments alone give a Debug build. The XML docs and the README now say so.
+
 ## [0.2.0] - 2026-11-20 - .NET 11 in, .NET 8 and .NET 9 out
 
 ### Changed
