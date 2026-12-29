@@ -62,7 +62,18 @@ public sealed class FuncPublishSettings : FuncSettingsBase
     /// <summary>Old-style CSX dotnet functions. Maps to <c>--csx</c>.</summary>
     public bool Csx { get; set; }
 
-    /// <summary>Extra args to inject into the internal <c>dotnet build</c> call. Maps to <c>--dotnet-cli-params</c>.</summary>
+    /// <summary>Arguments for the <c>dotnet build</c> that func runs. Maps to <c>--dotnet-cli-params</c>.</summary>
+    /// <remarks>
+    /// <para>
+    /// The value replaces func's own default, <c>--configuration release</c>. If you pass other arguments and
+    /// want a Release build, say so again: <c>"--configuration Release -p:Foo=bar"</c>.
+    /// </para>
+    /// <para>
+    /// A value that starts with a dash is sent with a leading space, because func would otherwise read it as an
+    /// option of its own. A value with a space inside double quotes (<c>-p:Foo="a b"</c>) cannot be passed
+    /// through func and throws <see cref="InvalidOperationException"/> when the command is built.
+    /// </para>
+    /// </remarks>
     public string? DotnetCliParams { get; set; }
 
     /// <summary>Pin .NET version for dotnet-isolated apps. Maps to <c>--dotnet-version</c>.</summary>
@@ -99,8 +110,8 @@ public sealed class FuncPublishSettings : FuncSettingsBase
 
         var args = new List<string> { "azure", "functionapp", "publish", AppName! };
         EmitGlobalArguments(args);
-        if (!string.IsNullOrEmpty(Slot)) { args.Add("--slot"); args.Add(Slot!); }
-        if (!string.IsNullOrEmpty(Subscription)) { args.Add("--subscription"); args.Add(Subscription!); }
+        FuncOption.Add(args, "--slot", Slot);
+        FuncOption.Add(args, "--subscription", Subscription);
 
         switch (BuildMode)
         {
@@ -112,15 +123,17 @@ public sealed class FuncPublishSettings : FuncSettingsBase
         if (Force) args.Add("--force");
         if (NoZip) args.Add("--nozip");
         if (BuildNativeDeps) args.Add("--build-native-deps");
-        if (!string.IsNullOrEmpty(AdditionalPackages)) { args.Add("--additional-packages"); args.Add(AdditionalPackages!); }
+        FuncOption.AddCommandLineText(args, "--additional-packages", AdditionalPackages,
+            "List the packages without quotes.");
         if (ShowKeys) args.Add("--show-keys");
         if (PublishLocalSettings) args.Add("--publish-local-settings");
         if (PublishSettingsOnly) args.Add("--publish-settings-only");
         if (OverwriteSettings) args.Add("--overwrite-settings");
         if (Csx) args.Add("--csx");
-        if (!string.IsNullOrEmpty(DotnetCliParams)) { args.Add("--dotnet-cli-params"); args.Add(DotnetCliParams!); }
-        if (!string.IsNullOrEmpty(DotnetVersion)) { args.Add("--dotnet-version"); args.Add(DotnetVersion!); }
-        if (!string.IsNullOrEmpty(ManagementUrl)) { args.Add("--management-url"); args.Add(ManagementUrl!); }
+        FuncOption.AddCommandLineText(args, "--dotnet-cli-params", DotnetCliParams,
+            "Set the property in the project file or in Directory.Build.props instead, or build first and publish with FuncBuildMode.NoBuild.");
+        FuncOption.Add(args, "--dotnet-version", DotnetVersion);
+        FuncOption.Add(args, "--management-url", ManagementUrl);
         if (AccessToken is not null) args.Add("--access-token-stdin");
         return args;
     }

@@ -121,20 +121,17 @@ public sealed class FuncTests
             .SetDotnetVersion("8.0")
             .SetManagementUrl("https://management.usgovcloudapi.net"));
         var args = plan.Arguments;
-        Assert.Contains("--slot", args); Assert.Contains("staging", args);
-        Assert.Contains("--subscription", args); Assert.Contains("sub-id", args);
-        Assert.Contains("--build", args); Assert.Contains("remote", args);
-        Assert.Contains("--force", args);
-        Assert.Contains("--nozip", args);
-        Assert.Contains("--build-native-deps", args);
-        Assert.Contains("--additional-packages", args); Assert.Contains("python3-dev libevent-dev", args);
-        Assert.Contains("--show-keys", args);
-        Assert.Contains("--publish-local-settings", args);
-        Assert.Contains("--overwrite-settings", args);
-        Assert.Contains("--csx", args);
-        Assert.Contains("--dotnet-cli-params", args); Assert.Contains("--no-incremental", args);
-        Assert.Contains("--dotnet-version", args); Assert.Contains("8.0", args);
-        Assert.Contains("--management-url", args); Assert.Contains("https://management.usgovcloudapi.net", args);
+        Assert.Equal(
+            [
+                "azure", "functionapp", "publish", "strata-api-test",
+                "--slot", "staging", "--subscription", "sub-id", "--build", "remote",
+                "--force", "--nozip", "--build-native-deps",
+                "--additional-packages", "python3-dev libevent-dev",
+                "--show-keys", "--publish-local-settings", "--overwrite-settings", "--csx",
+                "--dotnet-cli-params", " --no-incremental", "--dotnet-version", "8.0",
+                "--management-url", "https://management.usgovcloudapi.net",
+            ],
+            args);
     }
 
     [Fact]
@@ -142,6 +139,86 @@ public sealed class FuncTests
     {
         var plan = Func.Publish(FakeTool(), s => s.SetAppName("x").SetPublishSettingsOnly());
         Assert.Contains("--publish-settings-only", plan.Arguments);
+    }
+
+    // ---- values that func would read as options (#19) ----
+
+    [Theory]
+    [InlineData("--configuration Release", " --configuration Release")]
+    [InlineData("--configuration Release -p:Foo=bar", " --configuration Release -p:Foo=bar")]
+    [InlineData("-p:Foo=\"bar\" -c Release", " -p:Foo=\"bar\" -c Release")]
+    [InlineData(" --configuration Release", " --configuration Release")] // already padded by the caller
+    [InlineData("\"--configuration Release\"", "\"--configuration Release\"")] // func's other documented form
+    [InlineData("/p:Foo=bar", "/p:Foo=bar")]
+    [InlineData(" ", " ")]
+    public void Publish_DotnetCliParams_Reach_Func_As_A_Value(string value, string emitted)
+    {
+        var plan = Func.Publish(FakeTool(), s => s.SetAppName("x").SetDotnetCliParams(value));
+        Assert.Equal(["azure", "functionapp", "publish", "x", "--dotnet-cli-params", emitted], plan.Arguments);
+    }
+
+    [Theory]
+    [InlineData("--no-install-recommends libfoo", " --no-install-recommends libfoo")]
+    [InlineData("python3-dev libevent-dev", "python3-dev libevent-dev")]
+    public void Publish_AdditionalPackages_Reach_Func_As_A_Value(string value, string emitted)
+    {
+        var plan = Func.Publish(FakeTool(), s => s.SetAppName("x").SetAdditionalPackages(value));
+        Assert.Equal(["azure", "functionapp", "publish", "x", "--additional-packages", emitted], plan.Arguments);
+    }
+
+    [Theory]
+    [InlineData("-p:Foo=\"a b\" -c Release")]
+    [InlineData("-c Release -p:Foo=\"a b\"")]
+    [InlineData("/p:Foo=\"a b\"")]
+    public void Publish_DotnetCliParams_With_A_Quoted_Space_Is_Refused(string value)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            Func.Publish(FakeTool(), s => s.SetAppName("x").SetDotnetCliParams(value)));
+        Assert.Contains("--dotnet-cli-params", ex.Message);
+        Assert.Contains("FuncBuildMode.NoBuild", ex.Message);
+        Assert.DoesNotContain(value, ex.Message);
+    }
+
+    [Fact]
+    public void Dash_Led_Values_Are_Refused_By_Every_Verb()
+    {
+        var t = FakeTool();
+        foreach (var (option, build) in new (string, Func<CommandPlan>)[]
+        {
+            ("--slot", () => Func.Publish(t, s => s.SetAppName("x").SetSlot("-v"))),
+            ("--subscription", () => Func.Publish(t, s => s.SetAppName("x").SetSubscription("-v"))),
+            ("--dotnet-version", () => Func.Publish(t, s => s.SetAppName("x").SetDotnetVersion("-v"))),
+            ("--management-url", () => Func.Publish(t, s => s.SetAppName("x").SetManagementUrl("-v"))),
+            ("--slot", () => Func.LogStream(t, s => s.SetAppName("x").SetSlot("-v"))),
+            ("--subscription", () => Func.LogStream(t, s => s.SetAppName("x").SetSubscription("-v"))),
+            ("--management-url", () => Func.LogStream(t, s => s.SetAppName("x").SetManagementUrl("-v"))),
+            ("--slot", () => Func.FetchAppSettings(t, s => s.SetAppName("x").SetSlot("-v"))),
+            ("--subscription", () => Func.FetchAppSettings(t, s => s.SetAppName("x").SetSubscription("-v"))),
+            ("--management-url", () => Func.FetchAppSettings(t, s => s.SetAppName("x").SetManagementUrl("-v"))),
+            ("--slot", () => Func.ListFunctions(t, s => s.SetAppName("x").SetSlot("-v"))),
+            ("--subscription", () => Func.ListFunctions(t, s => s.SetAppName("x").SetSubscription("-v"))),
+            ("--management-url", () => Func.ListFunctions(t, s => s.SetAppName("x").SetManagementUrl("-v"))),
+        })
+        {
+            Assert.Contains(option, Assert.Throws<InvalidOperationException>(build).Message);
+        }
+    }
+
+    [Fact]
+    public void Other_Verbs_Emit_Their_Full_Argument_List()
+    {
+        string[] shared = ["--slot", "staging", "--subscription", "sub-id"];
+        string[] url = ["--management-url", "https://management.usgovcloudapi.net"];
+
+        Assert.Equal(
+            ["azure", "functionapp", "logstream", "x", .. shared, "--browser", .. url],
+            Func.LogStream(FakeTool(), s => s.SetAppName("x").SetSlot("staging").SetSubscription("sub-id").SetBrowser().SetManagementUrl(url[1])).Arguments);
+        Assert.Equal(
+            ["azure", "functionapp", "fetch-app-settings", "x", .. shared, .. url],
+            Func.FetchAppSettings(FakeTool(), s => s.SetAppName("x").SetSlot("staging").SetSubscription("sub-id").SetManagementUrl(url[1])).Arguments);
+        Assert.Equal(
+            ["azure", "functionapp", "list-functions", "x", .. shared, "--show-keys", .. url],
+            Func.ListFunctions(FakeTool(), s => s.SetAppName("x").SetSlot("staging").SetSubscription("sub-id").SetShowKeys().SetManagementUrl(url[1])).Arguments);
     }
 
     // ---- access token routing ----

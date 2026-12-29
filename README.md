@@ -74,6 +74,26 @@ build path. Local builds (`SetBuildMode(FuncBuildMode.Local)`) and
 no-build (`SetBuildMode(FuncBuildMode.NoBuild)`) are also available
 for non-FC1 plans.
 
+**`SetDotnetCliParams` replaces func's default.** func builds .NET
+apps with `--configuration release` unless you pass
+`--dotnet-cli-params`, and your value takes the place of that. Restate
+the configuration when you pass anything else:
+
+```csharp
+.SetDotnetCliParams("--configuration Release -p:Foo=bar")
+```
+
+Write the value as you would for `dotnet build`; the wrapper adds the
+leading space func needs before a dash. A value with a space inside
+double quotes (`-p:Foo="a b"`) cannot be passed through func and
+throws. Set such a property in the project file, or build first and use
+`SetBuildMode(FuncBuildMode.NoBuild)`.
+
+**A green exit code from func does not prove that it did anything.**
+When func cannot parse its arguments it prints the help text of the verb
+and exits with code 0. The wrapper refuses the values it knows to cause
+this, but `Func.Raw(...)` passes your arguments as they are.
+
 **`--publish-local-settings` is dangerous.** Pushes your
 local.settings.json contents to the cloud as App Settings. Off by
 default. Almost always wrong in CI — you typically want App Settings

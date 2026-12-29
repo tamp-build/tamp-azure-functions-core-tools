@@ -25,10 +25,10 @@ public sealed class FuncListFunctionsSettings : FuncSettingsBase
 
         var args = new List<string> { "azure", "functionapp", "list-functions", AppName! };
         EmitGlobalArguments(args);
-        if (!string.IsNullOrEmpty(Slot)) { args.Add("--slot"); args.Add(Slot!); }
-        if (!string.IsNullOrEmpty(Subscription)) { args.Add("--subscription"); args.Add(Subscription!); }
+        FuncOption.Add(args, "--slot", Slot);
+        FuncOption.Add(args, "--subscription", Subscription);
         if (ShowKeys) args.Add("--show-keys");
-        if (!string.IsNullOrEmpty(ManagementUrl)) { args.Add("--management-url"); args.Add(ManagementUrl!); }
+        FuncOption.Add(args, "--management-url", ManagementUrl);
         if (AccessToken is not null) args.Add("--access-token-stdin");
         return args;
     }
